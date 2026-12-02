@@ -31,8 +31,9 @@ a test FASTA is found by exact sequence match to Ensembl; its annotation comes f
 If the bundle has a texture library (v6), each prediction gets alpha x a real residual (real minus predicted image
 of a KOLF training cell) added: residuals of the protein's own antibody when it has KOLF cells, otherwise of its
 K nearest KOLF proteins (same similarity as above). Requests with identical input images are treated as repeated
-predictions of one cell and get different residuals (a deterministic, cell-specific shuffle), so several
-predictions per cell differ. --no-texture switches this off.
+predictions of one cell and get different residuals, so several predictions per cell differ within one run. The
+shuffle is also seeded per run from the clock (the organizers ask for a time/date based seed, so repeated runs of
+the same cell differ too); set CM4AI_SEED to fix it for reproducible tests. --no-texture switches this off.
 """
 import argparse, hashlib, json, os, sys, tarfile, tempfile, time, zipfile
 import numpy as np
@@ -267,9 +268,12 @@ def main():
                 h.update(open(r[c], "rb").read())
         ck = h.hexdigest(); cell_of.append(ck); sample_of.append(seen.get(ck, 0)); seen[ck] = sample_of[-1] + 1
 
+    run_seed = int(os.environ.get("CM4AI_SEED") or time.time_ns())  # time-based per run, as the organizers request
+
     def texture(i):
         d = donors[prot[i]]
-        perm = np.random.default_rng(int(hashlib.sha1((cell_of[i] + "".join(prot[i])).encode()).hexdigest()[:12], 16)).permutation(len(d))
+        key = f"{run_seed}|{cell_of[i]}|{''.join(prot[i])}"
+        perm = np.random.default_rng(int(hashlib.sha1(key.encode()).hexdigest()[:12], 16)).permutation(len(d))
         return R[d[perm[sample_of[i] % len(d)]]].astype(np.float32) * (tex["scale"] / 255.0)
 
     # pass 2: upsample, apply factors and textures, write PNGs
@@ -292,7 +296,8 @@ def main():
     print(f"wrote {n} predictions in {time.time() - t0:.1f}s on {dev}; protein lookup over "
           f"{len(cache)} distinct FASTA: {stats}; brightness-shrunk proteins: {len(shrink_keys)}; "
           f"models: {len(models)}; textured: {'alpha ' + str(tex['alpha']) if tex else 'no'}; "
-          f"cells with repeated requests: {sum(v > 1 for v in seen.values())}", flush=True)
+          f"cells with repeated requests: {sum(v > 1 for v in seen.values())}"
+          + (f"; texture seed {run_seed}" if tex else ""), flush=True)
 
 
 if __name__ == "__main__":
