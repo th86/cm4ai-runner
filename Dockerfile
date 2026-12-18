@@ -19,7 +19,7 @@ RUN git clone --filter=blob:none https://github.com/CellProfiling/ProtiCelli.git
 RUN python3 -c "from transformers import AutoTokenizer, EsmModel; m='facebook/esm2_t30_150M_UR50D'; \
 AutoTokenizer.from_pretrained(m).save_pretrained('/opt/esm2'); EsmModel.from_pretrained(m).save_pretrained('/opt/esm2')"
 ENV CM4AI_ESM_DIR=/opt/esm2 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
-COPY pc_predict.py esm_util.py /opt/runner/
-RUN python3 -m py_compile /opt/runner/pc_predict.py /opt/runner/esm_util.py \
+COPY pc_predict.py esm_util.py pc_cfg.py /opt/runner/
+RUN python3 -m py_compile /opt/runner/pc_predict.py /opt/runner/esm_util.py /opt/runner/pc_cfg.py \
     && python3 /opt/runner/pc_predict.py --help > /dev/null \
     && python3 -c "import sys; sys.path.insert(0, '/opt/runner'); from esm_util import ESM; print(ESM('/opt/esm2').embed_seq('MKTAYIAKQR').shape)"

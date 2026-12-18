@@ -61,13 +61,17 @@ def main():
     ap.add_argument("--output", required=True)
     ap.add_argument("--steps", type=int, default=50)
     ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--guidance", type=float, default=1.0,
+                    help="classifier-free guidance strength; 1.0 = ProtiCelli's stock sampler")
     a = ap.parse_args()
     t0 = time.time()
     os.makedirs(a.output, exist_ok=True)
     records = json.load(open(a.inputs_manifest))
 
     import torch
+    import pc_cfg
     from proticelli import Model
+    pc_cfg.patch(a.guidance)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     tmp = tempfile.TemporaryDirectory()
     b = unpack(a.weights, tmp.name)
@@ -120,13 +124,14 @@ def main():
                             seed=(seed0 + s) % (2**31 - 1), show_progress=False, input_range="unit")
         for r, img in zip(batch, res.images):
             img = np.asarray(img, np.float32)
-            if img.max() <= 1.001:  # model works in [0,1]; the challenge expects the 0-255 scale
-                img = img * 255
+            # ProtiCelli returns [0,1] floats that can overshoot 1; always rescale, then clip.
+            # A max-based heuristic turned any overshooting image into a black PNG.
+            img = img * 255
             Image.fromarray(np.clip(np.rint(img), 0, 255).astype(np.uint8), mode="L").save(
                 os.path.join(a.output, f"{r['prediction_id']}.png"))
         n += len(batch)
     print(f"wrote {n} predictions in {time.time() - t0:.1f}s on {dev}; protein lookup over {len(cache)} "
-          f"distinct FASTA: {stats}; seed {seed0}", flush=True)
+          f"distinct FASTA: {stats}; seed {seed0}; guidance {a.guidance}", flush=True)
 
 
 if __name__ == "__main__":
